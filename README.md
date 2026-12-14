@@ -85,6 +85,10 @@ También dispone de lanzadores automáticos: `Jugar_Windows.bat`, `Jugar_Linux.s
 
 ## Publicación Científica y Citación
 
+<p align="center">
+  <img src="docs/assets/cacic_2026_logo.png" alt="CACIC 2026" width="240" />
+</p>
+
 ```bibtex
 @inproceedings{baez2026dmai,
   title       = {DM-AI: un director de juego multiagente basado en modelos de lenguaje para juegos de rol narrativos},
