@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Vista/resources/images/dmai_small.png" alt="DM-AI Logo" width="240" />
+</p>
+
 # DM-AI: Multi-Agent AI Dungeon Master & d20 RPG Engine
 
 [![CI](https://github.com/Baisa54/DM_ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Baisa54/DM_ai/actions/workflows/ci.yml)
