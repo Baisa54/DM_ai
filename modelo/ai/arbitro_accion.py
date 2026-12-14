@@ -54,19 +54,21 @@ HERRAMIENTA_EVALUAR_ACCION = {
     }
 }
 
-def arbitrar_accion(accion, estado):
+def arbitrar_accion(accion, estado, cliente=None):
     """
-    Evalúa la validez y requisitos de una acción del jugador invocando al modelo IA (Gemini u Ollama).
+    Evalúa la validez y requisitos de una acción del jugador invocando al modelo IA configurado.
     
     Args:
         accion (str): Prompt con la intención ingresada por el jugador.
         estado (EstadoJuego): Estado actual de la partida.
+        cliente (object, optional): Cliente LLM inyectado por el llamador.
         
     Returns:
         dict: Diccionario con la clasificación de validez, si requiere tirada y dificultad asignada.
     """
-    from modelo.ai.cliente_factory import obtener_cliente_texto
-    cliente = obtener_cliente_texto()
+    if cliente is None:
+        from modelo.ai.cliente_factory import obtener_cliente_texto
+        cliente = obtener_cliente_texto()
 
     from modelo.game.campaign import SALAS
     ubicacion_actual = estado.get_ubicacion()

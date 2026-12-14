@@ -38,7 +38,8 @@ class ConfigManager:
 
         # Almacén de claves privadas aisladas de Git
         self.secretos = {
-            "openai_api_key": ""
+            "openai_api_key": "",
+            "groq_api_key": ""
         }
 
         self.cargar_config()
@@ -99,20 +100,40 @@ class ConfigManager:
     # Credenciales Gemini & Hugging Face
     # ----------------------------------------------------
     def get_gemini_key(self):
-        """Obtiene la API Key de Gemini configurada."""
-        return self.config.get("gemini_api_key", "")
+        """Obtiene la API Key de Gemini priorizando GEMINI_API_KEY en el entorno."""
+        env_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if env_key:
+            return env_key
+        return self.config.get("gemini_api_key", "").strip()
 
     def set_gemini_key(self, key):
         """Establece la API Key de Gemini."""
         self.config["gemini_api_key"] = key
 
     def get_huggingface_key(self):
-        """Obtiene la API Key de Hugging Face configurada."""
-        return self.config.get("huggingface_api_key", "")
+        """Obtiene la API Key de Hugging Face priorizando variables de entorno."""
+        env_key = (
+            os.environ.get("HUGGINGFACE_API_KEY", "").strip()
+            or os.environ.get("HF_TOKEN", "").strip()
+        )
+        if env_key:
+            return env_key
+        return self.config.get("huggingface_api_key", "").strip()
 
     def set_huggingface_key(self, key):
         """Establece la API Key de Hugging Face."""
         self.config["huggingface_api_key"] = key
+
+    def get_groq_key(self):
+        """Obtiene la clave de Groq priorizando GROQ_API_KEY y luego .secrets.json."""
+        env_key = os.environ.get("GROQ_API_KEY", "").strip()
+        if env_key:
+            return env_key
+        return self.secretos.get("groq_api_key", "").strip()
+
+    def get_modelo_groq(self):
+        """Obtiene el modelo de Groq configurado."""
+        return self.config.get("modelo_groq", "llama-3.3-70b-versatile")
 
     # ----------------------------------------------------
     # Credenciales Seguras OpenAI / ChatGPT (Aislamiento Total)
@@ -179,12 +200,12 @@ class ConfigManager:
         self.config["generar_imagenes"] = bool(habilitado)
 
     def get_proveedor_texto(self):
-        """Obtiene el proveedor actual de generación de texto ('ollama', 'openai' o 'gemini')."""
+        """Obtiene el proveedor actual de generación de texto ('ollama', 'openai', 'gemini', 'groq' o 'demo')."""
         return self.config.get("proveedor_texto", "ollama")
 
     def set_proveedor_texto(self, proveedor):
-        """Establece el proveedor de generación de texto ('ollama', 'openai' o 'gemini')."""
-        if proveedor in ["ollama", "openai", "chatgpt", "gemini"]:
+        """Establece el proveedor de generación de texto ('ollama', 'openai', 'gemini', 'groq' o 'demo')."""
+        if proveedor in ["ollama", "openai", "chatgpt", "gemini", "groq", "demo"]:
             if proveedor == "chatgpt":
                 proveedor = "openai"
             self.config["proveedor_texto"] = proveedor

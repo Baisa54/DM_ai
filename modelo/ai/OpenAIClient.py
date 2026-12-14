@@ -1,7 +1,29 @@
+import copy
 import json
 import time
 import requests
 from modelo.configuracion import ConfigManager
+
+
+def _sanitizar_schema_openai(parameters):
+    """
+    Elimina claves específicas de otros proveedores (como 'nullable' de Gemini)
+    para garantizar compatibilidad estricta con el tool calling de OpenAI y Groq.
+    """
+    schema = copy.deepcopy(parameters)
+
+    def limpiar(nodo):
+        if isinstance(nodo, dict):
+            nodo.pop("nullable", None)
+            for valor in nodo.values():
+                limpiar(valor)
+        elif isinstance(nodo, list):
+            for item in nodo:
+                limpiar(item)
+
+    limpiar(schema)
+    return schema
+
 
 class OpenAIClient:
     """
@@ -10,23 +32,25 @@ class OpenAIClient:
     y consumo de tokens, garantizando soporte estricto de Tool Calling y JSON schema.
     """
 
-    def __init__(self):
+    def __init__(self, api_key=None, modelo=None, api_url=None, provider_name="OpenAI"):
         """
-        Inicializa el cliente de OpenAI obteniendo la API Key y modelo desde ConfigManager.
+        Inicializa el cliente OpenAI-compatible permitiendo inyectar API key, modelo y URL
+        sin mutar el estado global de ConfigManager (soporte BYOK y proveedores compatibles).
         """
         self.config = ConfigManager()
-        self.api_key = self.config.get_openai_key()
-        self.modelo = self.config.get_modelo_openai()
-        self.api_url = "https://api.openai.com/v1/chat/completions"
+        self.provider_name = provider_name
+        self.api_key = api_key.strip() if isinstance(api_key, str) else self.config.get_openai_key()
+        self.modelo = modelo or self.config.get_modelo_openai()
+        self.api_url = api_url or "https://api.openai.com/v1/chat/completions"
 
     def _call(self, payload, max_reintentos=3):
         """
-        Ejecuta la llamada HTTP POST a la API de OpenAI con reintentos exponenciales.
+        Ejecuta la llamada HTTP POST a la API OpenAI-compatible con reintentos exponenciales.
         """
         if not self.api_key:
             raise ValueError(
-                "No se encontró una API Key de OpenAI configurada.\n"
-                "Por favor ingresa la clave en Menú > Configuración > Modo Pruebas (ChatGPT)."
+                f"No se encontró una API Key de {self.provider_name} configurada.\n"
+                "Por favor ingresa una clave válida."
             )
 
         headers = {
@@ -46,13 +70,13 @@ class OpenAIClient:
 
                 if r.status_code == 401:
                     raise ValueError(
-                        "API Key de OpenAI rechazada (Error 401: Unauthorized).\n"
-                        "Por favor revisa la clave del profesor ingresada en configuración."
+                        f"API Key de {self.provider_name} rechazada (Error 401: Unauthorized).\n"
+                        "Por favor revisa la clave ingresada."
                     )
                 if r.status_code == 429:
                     raise ValueError(
-                        "Límite de cuota o tasa de peticiones alcanzado en OpenAI (Error 429: Quota/Rate Limit).\n"
-                        "Verifica que la cuenta de OpenAI tenga saldo activo."
+                        f"Límite de cuota o tasa de peticiones alcanzado en {self.provider_name} (Error 429: Quota/Rate Limit).\n"
+                        f"Verifica que la cuenta de {self.provider_name} tenga saldo o cuota disponible."
                     )
 
                 r.raise_for_status()
@@ -60,14 +84,14 @@ class OpenAIClient:
 
             except (requests.Timeout, requests.ConnectionError) as e:
                 ultimo_error = e
-                print(f"[OpenAI Retry] Intento {intento + 1}/{max_reintentos} falló por red/timeout: {e}")
+                print(f"[{self.provider_name} Retry] Intento {intento + 1}/{max_reintentos} falló por red/timeout: {e}")
                 time.sleep(1.0 * (intento + 1))
             except Exception as e:
                 # Si es un error 401 o 429 ya formateado, no reintentamos
                 if "401" in str(e) or "429" in str(e):
                     raise e
                 ultimo_error = e
-                print(f"[OpenAI Error] Intento {intento + 1}/{max_reintentos}: {e}")
+                print(f"[{self.provider_name} Error] Intento {intento + 1}/{max_reintentos}: {e}")
                 time.sleep(1.0 * (intento + 1))
 
         raise ultimo_error
@@ -88,7 +112,7 @@ class OpenAIClient:
         data = self._call(payload)
         choices = data.get("choices", [])
         if not choices:
-            raise ValueError("OpenAI no devolvió respuestas (choices vacío).")
+            raise ValueError(f"{self.provider_name} no devolvió respuestas (choices vacío).")
 
         return choices[0]["message"]["content"]
 
@@ -98,13 +122,16 @@ class OpenAIClient:
         estrictas validadas por esquema JSON, normalizando booleanos.
         """
         nombre_herramienta = herramienta_schema["name"]
+        parametros_limpios = _sanitizar_schema_openai(
+            herramienta_schema.get("parameters", {})
+        )
         tools = [
             {
                 "type": "function",
                 "function": {
                     "name": nombre_herramienta,
                     "description": herramienta_schema.get("description", ""),
-                    "parameters": herramienta_schema.get("parameters", {})
+                    "parameters": parametros_limpios
                 }
             }
         ]
@@ -125,13 +152,13 @@ class OpenAIClient:
         data = self._call(payload)
         choices = data.get("choices", [])
         if not choices:
-            raise ValueError("OpenAI no devolvió opciones en la llamada de herramienta.")
+            raise ValueError(f"{self.provider_name} no devolvió opciones en la llamada de herramienta.")
 
         message = choices[0].get("message", {})
         tool_calls = message.get("tool_calls", [])
 
         if not tool_calls:
-            raise ValueError(f"OpenAI no ejecutó la herramienta esperada: {nombre_herramienta}")
+            raise ValueError(f"{self.provider_name} no ejecutó la herramienta esperada: {nombre_herramienta}")
 
         args_raw = tool_calls[0]["function"].get("arguments", "{}")
         if isinstance(args_raw, str):

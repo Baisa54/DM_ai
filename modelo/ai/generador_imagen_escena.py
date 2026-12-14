@@ -50,7 +50,8 @@ def generar_imagen_escena(
     narracion,
     prompts_personajes,
     descripcion_entorno="",
-    rutas_imagenes=None
+    rutas_imagenes=None,
+    cliente=None
     ):
     """
     Construye el prompt optimizado y llama a la API de IA de imágenes (HuggingFace o Gemini) para ilustrar la escena.
@@ -90,10 +91,12 @@ def generar_imagen_escena(
         return None
 
     print("\n" + "=" * 80)
-    print("PIDIENDO A LA IA LOCAL QUE MEJORE EL PROMPT...")
+    print("OPTIMIZANDO PROMPT DE ESCENA...")
     try:
-        local_ai = LocalAIClient()
-        prompt_optimizado = local_ai.generar_texto(prompt_instrucciones).strip()
+        if cliente is None:
+            from modelo.ai.cliente_factory import obtener_cliente_texto
+            cliente = obtener_cliente_texto()
+        prompt_optimizado = cliente.generar_texto(prompt_instrucciones).strip()
         print("PROMPT OPTIMIZADO GENERADO:")
         print(prompt_optimizado)
         print("=" * 80)

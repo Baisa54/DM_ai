@@ -47,8 +47,6 @@ import time
 # time para el manejo de tiempos
 import random
 # random para el manejo de aleatoriedad
-import json
-# json para el manejo de datos
 from google import genai
 # genai para el manejo de la IA
 from PIL import Image
@@ -60,15 +58,19 @@ class GeminiClient:
     Cliente encapsulador para peticiones a la API oficial de Google Gemini.
     """
 
-    def __init__(self):
+    def __init__(self, api_key=None, modelo="gemini-2.0-flash"):
         """
-        Inicializa el cliente de Gemini obteniendo la API Key desde ConfigManager.
+        Inicializa el cliente de Gemini permitiendo inyectar una API Key BYOK o usar ConfigManager.
         """
         from modelo.configuracion import ConfigManager
         self.config = ConfigManager()
+        resolved_key = api_key.strip() if isinstance(api_key, str) else self.config.get_gemini_key()
+        if not resolved_key:
+            raise ValueError("No se encontró una API Key de Gemini configurada.")
 
+        self.modelo = modelo or "gemini-2.0-flash"
         self.client = genai.Client(
-            api_key=self.config.get_gemini_key()
+            api_key=resolved_key
         )
 
     # --------------------------------------------------
@@ -130,14 +132,16 @@ class GeminiClient:
     def generar_texto(
         self,
         prompt,
-        modelo="gemini-2.0-flash"
+        modelo=None
     ):
         """
         Genera una respuesta en texto plano a partir de un prompt dado.
         """
+        target_model = modelo or self.modelo
+
         def request():
             """Ejecuta la petición de texto a la API de Gemini."""
-            return self._call(modelo, prompt).text
+            return self._call(target_model, prompt).text
 
         return self._retry(request)
 
@@ -148,12 +152,14 @@ class GeminiClient:
         self,
         prompt,
         herramienta_schema,
-        modelo="gemini-2.0-flash"
+        modelo=None
     ):
         """
         Realiza una llamada a Gemini forzando el uso de una herramienta/función declarada en el esquema.
         """
         from google.genai import types
+
+        target_model = modelo or self.modelo
 
         func_decl = types.FunctionDeclaration(
             name=herramienta_schema["name"],
@@ -162,16 +168,46 @@ class GeminiClient:
         )
 
         tool = types.Tool(function_declarations=[func_decl])
+        tool_config = types.ToolConfig(
+            function_calling_config=types.FunctionCallingConfig(
+                mode="ANY",
+                allowed_function_names=[herramienta_schema["name"]]
+            )
+        )
 
         config = types.GenerateContentConfig(
             tools=[tool],
+            tool_config=tool_config,
             temperature=0.0
         )
+
+        def normalizar_booleanos(d):
+            if isinstance(d, dict):
+                for k, v in d.items():
+                    if isinstance(v, str):
+                        v_low = v.lower().strip()
+                        if v_low == "true":
+                            d[k] = True
+                        elif v_low == "false":
+                            d[k] = False
+                    elif isinstance(v, (dict, list)):
+                        normalizar_booleanos(v)
+            elif isinstance(d, list):
+                for i, v in enumerate(d):
+                    if isinstance(v, str):
+                        v_low = v.lower().strip()
+                        if v_low == "true":
+                            d[i] = True
+                        elif v_low == "false":
+                            d[i] = False
+                    elif isinstance(v, (dict, list)):
+                        normalizar_booleanos(v)
+            return d
 
         def request():
             """Ejecuta la petición de herramienta a Gemini."""
             response = self.client.models.generate_content(
-                model=modelo,
+                model=target_model,
                 contents=prompt,
                 config=config
             )
@@ -179,12 +215,9 @@ class GeminiClient:
             if response.function_calls:
                 for call in response.function_calls:
                     if call.name == herramienta_schema["name"]:
-                        if isinstance(call.args, dict):
-                            return call.args
-                        else:
-                            # Algunos versiones devuelven struct
-                            return dict(call.args)
-                            
+                        args = call.args if isinstance(call.args, dict) else dict(call.args)
+                        return normalizar_booleanos(args)
+
             raise ValueError(f"Gemini no utilizó la herramienta {herramienta_schema['name']}")
 
         return self._retry(request)

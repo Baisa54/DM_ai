@@ -38,19 +38,21 @@ HERRAMIENTA_VERIFICAR_FINAL = {
     }
 }
 
-def verificar_final(estado, narracion):
+def verificar_final(estado, narracion, cliente=None):
     """
     Evalúa si la condición actual de la historia o la salud del héroe/personajes desencadena un final de juego.
     
     Args:
         estado (EstadoJuego): Objeto con el estado dinámico del juego.
         narracion (str): Narración del turno actual.
+        cliente (object, optional): Cliente LLM inyectado por el llamador.
         
     Returns:
         dict: Diccionario con la clave 'final' indicando la clave del final alcanzado o None si continúa.
     """
-    from modelo.ai.cliente_factory import obtener_cliente_texto
-    cliente = obtener_cliente_texto()
+    if cliente is None:
+        from modelo.ai.cliente_factory import obtener_cliente_texto
+        cliente = obtener_cliente_texto()
 
     entrada = {
         "estado_partida": estado.to_dict(),

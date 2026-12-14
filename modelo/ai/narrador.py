@@ -100,11 +100,11 @@ Objetos tirados en el suelo: {objetos_sala}
 </input_data>"""
 
 
-def narrar_accion(accion, estado, resultado_d20, ubicacion_anterior=None):
+def narrar_accion(accion, estado, resultado_d20, ubicacion_anterior=None, cliente=None):
     """
     Genera el texto narrativo correspondiente a la acción del jugador y resultado de la tirada.
     """
-    cliente = obtener_cliente_texto()
+    cliente = cliente or obtener_cliente_texto()
     prompt = f"{PROMPT_NARRADOR}\n\n{construir_contexto_narrador(estado, accion, resultado_d20, ubicacion_anterior)}"
     return cliente.generar_texto(prompt)
 
@@ -137,11 +137,11 @@ NO incluyas "Aquí está el final:", NO incluyas explicaciones, NO agregues nota
 </formatting_constraints>
 """
 
-def narrar_final(estado, accion, resultado_accion):
+def narrar_final(estado, accion, resultado_accion, cliente=None):
     """
     Genera la narración final del epílogo de la campaña según la condición de término alcanzada.
     """
-    cliente = obtener_cliente_texto()
+    cliente = cliente or obtener_cliente_texto()
     prompt = f"""{PROMPT_NARRADOR_FINAL}
 
 <input_data>

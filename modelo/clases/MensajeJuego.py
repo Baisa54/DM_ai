@@ -56,6 +56,8 @@ class MensajeJuego:
         self.imagen_resumen = None
         self.narracion_npc = None
         self.imagen_npc = None
+        self.personaje_npc = None
+        self.emocion_npc = None
 
     def hay_dialogo_npc(self):
         """
@@ -87,6 +89,10 @@ class MensajeJuego:
         if self.hay_dialogo_npc():
             mensaje["narracion_npc"] = self.narracion_npc
             mensaje["imagen_npc"] = self.imagen_npc
+            if self.personaje_npc is not None:
+                mensaje["personaje_npc"] = self.personaje_npc
+            if self.emocion_npc is not None:
+                mensaje["emocion_npc"] = self.emocion_npc
 
         return mensaje
     
@@ -146,12 +152,14 @@ class MensajeJuego:
         """
         return self.imagen_npc
 
-    def set_dialogo_npc(self, narracion_npc, imagen_npc):
+    def set_dialogo_npc(self, narracion_npc, imagen_npc, personaje_npc=None, emocion_npc=None):
         """
-        Establece conjuntamente el texto y la imagen de un diálogo de NPC.
+        Establece conjuntamente el texto, imagen, clave de personaje y emoción de un diálogo de NPC.
         """
         self.narracion_npc = narracion_npc
         self.imagen_npc = imagen_npc
+        self.personaje_npc = personaje_npc
+        self.emocion_npc = emocion_npc
 
     def limpiar_dialogo_npc(self):
         """
@@ -159,5 +167,7 @@ class MensajeJuego:
         """
         self.narracion_npc = None
         self.imagen_npc = None
+        self.personaje_npc = None
+        self.emocion_npc = None
 
     

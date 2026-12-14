@@ -82,23 +82,36 @@ class Campania:
     Controlador principal de la lógica de juego y máquina de estados de la campaña.
     """
 
-    def __init__(self):
+    def __init__(self, cliente=None):
         """
         Inicializa una nueva campaña de juego creando el estado inicial, contexto y mensaje inicial.
         """
+        self.cliente = cliente
         self.estado_ui = "MENU"
         self.contexto = ContextoJuego()
         self.estado = gen_state()
         self.mensaje = genMessage()
+        self._npc_habla_pendiente = False
+        self.ubicacion_anterior = None
+        self.ultima_traza = {}
+
+    def set_cliente(self, cliente):
+        """
+        Asigna o reemplaza el cliente LLM inyectado para la campaña.
+        """
+        self.cliente = cliente
 
     def reiniciar(self):
         """
-        Reinicia la partida a su estado inicial limando el contexto y la historia.
+        Reinicia la partida a su estado inicial limpiando el contexto y la historia.
         """
         self.estado_ui = "MENU"
         self.contexto = ContextoJuego()
         self.estado = gen_state()
         self.mensaje = genMessage()
+        self._npc_habla_pendiente = False
+        self.ubicacion_anterior = None
+        self.ultima_traza = {}
 
     def get_contexto(self):
         """
@@ -143,18 +156,20 @@ class Campania:
         self.contexto.set_prompt_jugador(accion)
         self.contexto.set_estado(self.estado)
 
-    def arbitrar_accion_jugador(self):
+    def arbitrar_accion_jugador(self, cliente=None):
         """
         Invoca al árbitro de IA para determinar si la acción es válida, si requiere tirada de dado D20 y su dificultad.
         """
         resultado = arbitrar_accion(
             self.contexto.get_prompt_jugador(),
-            self.contexto.get_estado()
+            self.contexto.get_estado(),
+            cliente=cliente or self.cliente
         )
 
         self.contexto.set_accion_valida(resultado["accion_valida"])
         self.contexto.set_requiere_tirada(resultado["requiere_tirada"])
         self.contexto.set_dificultad(resultado["dificultad"])
+        self.ultima_traza = {"arbitro": resultado}
 
         return resultado
 
@@ -178,6 +193,13 @@ class Campania:
         else:
             self.contexto.set_resultado_d20("fracaso")
 
+        tirada_info = {
+            "tirada": resultado_d20,
+            "dificultad": self.contexto.get_dificultad(),
+            "resultado": self.contexto.get_resultado_d20()
+        }
+        self.ultima_traza["tirada"] = tirada_info
+
         return {
             "tirada": resultado_d20,
             "resultado": self.contexto.get_resultado_d20()
@@ -188,30 +210,40 @@ class Campania:
         Marca la acción del turno como exitosa automáticamente al no requerir tirada de dados.
         """
         self.contexto.set_exito()
+        self.ultima_traza["tirada"] = None
 
-    def narracion(self):
+    def narracion(self, cliente=None):
         """
-        Invoca al generador de narración IA para generar la respuesta narrativa basada en la acción y el resultado.
+        Invoca al generador de narración IA para generar la respuesta narrativa basada en la acción y el resultado,
+        y luego procesa diálogos de NPC si el orquestador marcó intervención pendiente.
         """
+        cliente_activo = cliente or self.cliente
         texto = narrar_accion(
             self.contexto.get_prompt_jugador(),
             self.estado,
             self.contexto.get_resultado_d20(),
-            getattr(self, "ubicacion_anterior", None)
+            getattr(self, "ubicacion_anterior", None),
+            cliente=cliente_activo
         )
 
         self.mensaje.set_narracion(texto)
 
-    def orquestador(self):
+        if self._npc_habla_pendiente:
+            self.habla_personaje(cliente=cliente_activo)
+            self._npc_habla_pendiente = False
+
+    def orquestador(self, cliente=None):
         """
         Analiza las consecuencias de la acción en el estado del juego (cambios de sala, salud, objetos y diálogos de NPC).
         """
+        self.limpiar_mensaje()
         self.ubicacion_anterior = self.estado.get_ubicacion()
 
         resultado = orquestar_accion(
             self.contexto.get_prompt_jugador(),
             self.contexto.get_resultado_d20(),
-            self.estado
+            self.estado,
+            cliente=cliente or self.cliente
         )
 
         # -------------------------
@@ -311,32 +343,38 @@ class Campania:
                 print(f"[Orquestador] SALTO INVÁLIDO IGNORADO: De {ubicacion_actual} a {sala}. Solo permitidas: {salidas_validas}")
 
         # -------------------------
-        # NPC HABLA
+        # NPC HABLA (se difiere a después de narracion())
         # -------------------------
-        npc_habla = resultado.get("npc_habla", False)
+        npc_habla = bool(resultado.get("npc_habla", False))
+        self._npc_habla_pendiente = npc_habla
+        self.ultima_traza["orquestador"] = resultado
+        if not npc_habla:
+            self.ultima_traza.pop("dialogador", None)
 
-        if npc_habla:
-            self.habla_personaje()
+        return resultado
 
-    def verificar_finales(self):
+    def verificar_finales(self, cliente=None):
         """
         Verifica si la narración o estado actual activa una condición de final de partida.
         """
         resultado = verificar_final(
             self.estado,
-            self.mensaje.get_narracion()
+            self.mensaje.get_narracion(),
+            cliente=cliente or self.cliente
         )
 
         self.estado.set_final(resultado["final"])
+        self.ultima_traza["verificador_finales"] = resultado
         return resultado
 
-    def habla_personaje(self):
+    def habla_personaje(self, cliente=None):
         """
         Procesa e identifica diálogos hablados por NPCs en la narración actual.
         """
         resultado = dialogador(
             self.mensaje.get_narracion(),
-            self.estado.personajes_presentes
+            self.estado.personajes_presentes,
+            cliente=cliente or self.cliente
         )
 
         narracion_actual = self.mensaje.get_narracion()
@@ -362,8 +400,11 @@ class Campania:
 
         self.mensaje.set_dialogo_npc(
             dialogo,
-            self.mensaje.get_imagen_npc() 
+            self.mensaje.get_imagen_npc(),
+            personaje_npc=personaje,
+            emocion_npc=resultado.get("Emocion")
         )
+        self.ultima_traza["dialogador"] = resultado
         
     def generar_imagen_resumen(self):
         """
@@ -404,17 +445,36 @@ class Campania:
         """
         self.mensaje.limpiar_dialogo_npc()
 
-    def narracion_final(self):
+    def narracion_final(self, cliente=None):
         """
         Genera la narración de conclusión o epílogo al finalizar la campaña.
         """
         texto = narrar_final(
             self.estado,
             self.contexto.get_prompt_jugador(),
-            self.contexto.get_resultado_d20()
+            self.contexto.get_resultado_d20(),
+            cliente=cliente or self.cliente
         )
 
         self.mensaje.set_narracion(texto)
+
+    def resolver_turno_post_tirada(self, cliente=None):
+        """
+        Ejecuta el pipeline completo posterior al arbitraje/tirada:
+        Orquestador -> Narrador (+ Dialogador si corresponde) -> Verificador de Finales.
+        """
+        cliente_activo = cliente or self.cliente
+        self.orquestador(cliente=cliente_activo)
+        self.narracion(cliente=cliente_activo)
+        resultado_final = self.verificar_finales(cliente=cliente_activo)
+
+        return {
+            "mensaje": self.obtener_mensaje_vista(),
+            "estado": self.get_estado_(),
+            "contexto": self.contexto.to_dict(),
+            "final": resultado_final.get("final", "sin_final"),
+            "traza": dict(self.ultima_traza),
+        }
 
     def get_estado_(self):
         """

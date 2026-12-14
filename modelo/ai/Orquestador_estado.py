@@ -104,12 +104,13 @@ Salidas válidas (ID EXACTO: Nombre): {json.dumps(nombres_salidas, ensure_ascii=
 {resultado_d20}
 </resultado_accion>"""
 
-def orquestar_accion(accion, resultado_d20, estado):
+def orquestar_accion(accion, resultado_d20, estado, cliente=None):
     """
     Invoca la herramienta de actualización de estado de la IA y devuelve los cambios producidos en el turno.
     """
-    from modelo.ai.cliente_factory import obtener_cliente_texto
-    cliente = obtener_cliente_texto()
+    if cliente is None:
+        from modelo.ai.cliente_factory import obtener_cliente_texto
+        cliente = obtener_cliente_texto()
         
     prompt = construir_contexto_orquestador(accion, resultado_d20, estado)
     resultado = cliente.generar_con_herramienta(prompt, HERRAMIENTA_ACTUALIZAR_ESTADO)

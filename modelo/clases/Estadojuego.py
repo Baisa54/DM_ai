@@ -76,7 +76,10 @@ class EstadoJuego:
         
         from modelo.game.campaign import SALAS
         if ubicacion in SALAS:
-            self.personajes_presentes = list(SALAS[ubicacion].get("personajes", []))
+            self.personajes_presentes = [
+                p for p in SALAS[ubicacion].get("personajes", [])
+                if p != "heroe"
+            ]
 
     def get_ubicacion(self):
         """
