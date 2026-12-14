@@ -16,9 +16,10 @@ env/
 ENV/
 
 # =====================================================================
-# Bytecode de Python y Caché de Compilación
+# Bytecode de Python, Tests y Caché de Compilación
 # =====================================================================
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *$py.class
 *.pyd
