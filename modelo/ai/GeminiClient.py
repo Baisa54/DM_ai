@@ -49,8 +49,6 @@ import random
 # random para el manejo de aleatoriedad
 from google import genai
 # genai para el manejo de la IA
-from PIL import Image
-# Image para el manejo de imagenes
 #-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#
 
 class GeminiClient:
@@ -236,6 +234,8 @@ class GeminiClient:
         """
         def request():
             """Ejecuta la generación de imagen multimodal con Gemini."""
+            from PIL import Image
+
             contenidos = [prompt]
 
             if imagenes_referencia:

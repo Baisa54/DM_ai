@@ -20,8 +20,6 @@
 #
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Imports
-from modelo.ai.LocalAICLient import LocalAIClient
-from modelo.ai.GeminiClient import GeminiClient
 from modelo.configuracion import ConfigManager
 
 PROMPT_IMAGEN_DIALOGO = """
@@ -77,8 +75,10 @@ def generar_imagen_dialogo(personaje, emocion):
         return {"imagen": None}
 
     if config.get_proveedor_imagen() == "gemini":
+        from modelo.ai.GeminiClient import GeminiClient
         cliente = GeminiClient()
     else:
+        from modelo.ai.LocalAICLient import LocalAIClient
         cliente = LocalAIClient()
 
     # usamos SOLO prompt_visual del personaje

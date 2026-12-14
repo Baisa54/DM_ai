@@ -19,8 +19,6 @@
 #
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Imports
-from modelo.ai.LocalAICLient import LocalAIClient
-from modelo.ai.GeminiClient import GeminiClient
 from modelo.configuracion import ConfigManager
 
 PROMPT_IMAGEN_ESCENA = """
@@ -103,12 +101,14 @@ def generar_imagen_escena(
 
         config = ConfigManager()
         if config.get_proveedor_imagen() == "gemini":
+            from modelo.ai.GeminiClient import GeminiClient
             gemini = GeminiClient()
             return gemini.generar_imagen(
                 prompt=prompt_optimizado,
                 imagenes_referencia=rutas_imagenes
             )
         else:
+            from modelo.ai.LocalAICLient import LocalAIClient
             return LocalAIClient().generar_imagen(prompt_optimizado)
 
     except Exception as e:

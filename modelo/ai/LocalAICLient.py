@@ -27,24 +27,16 @@
 # Imports
 import json
 # json para el manejo de datos
-from huggingface_hub import InferenceClient
-# InferenceClient es el cliente que se utiliza para comunicarse con Hugging Face
 import requests
 # requests es el cliente que se utiliza para comunicarse con la IA local
 import time
 # time es el cliente que se utiliza para manejar el tiempo
-from PIL import Image
-# Image es el cliente que se utiliza para manejar las imagenes
-from io import BytesIO
-# BytesIO es el cliente que se utiliza para manejar los bytes
 import re
 # re es el cliente que se utiliza para manejar las expresiones regulares
 import traceback
 # traceback es el cliente que se utiliza para manejar los errores
 import socket
 # socket es el cliente que se utiliza para manejar las conexiones de red
-import requests
-# requests es el cliente que se utiliza para manejar las peticiones http
 #-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#
 
 class LocalAIClient:
@@ -61,11 +53,18 @@ class LocalAIClient:
 
         # Ollama local
         self.ollama_url = "http://localhost:11434/api/generate"
+        self._hf_client = None
 
-        hf_key = self.config.get_huggingface_key()
-        self.hf_client = InferenceClient(
-            api_key=hf_key if hf_key else None
-        )
+    @property
+    def hf_client(self):
+        """Inicializa de forma perezosa InferenceClient solo cuando se requiere generación visual."""
+        if self._hf_client is None:
+            from huggingface_hub import InferenceClient
+            hf_key = self.config.get_huggingface_key()
+            self._hf_client = InferenceClient(
+                api_key=hf_key if hf_key else None
+            )
+        return self._hf_client
 
     # --------------------------------------------------
     # RETRY SIMPLE 
