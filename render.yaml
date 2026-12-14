@@ -6,7 +6,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: DEFAULT_LLM_PROVIDER
-        value: demo
+        value: groq
       - key: ALLOWED_ORIGINS
         value: "https://baisa54.github.io"
       - key: GROQ_API_KEY

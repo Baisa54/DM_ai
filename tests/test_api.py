@@ -118,3 +118,48 @@ def test_validacion_byok_y_cors(monkeypatch):
     )
     assert r_cors.status_code == 200
     assert r_cors.headers.get("access-control-allow-origin") == "https://baisa54.github.io"
+
+
+def test_default_provider_inteligente_con_y_sin_groq_key(monkeypatch):
+    monkeypatch.setenv("DEFAULT_LLM_PROVIDER", "groq")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    r_sin_key = client.get("/api/meta")
+    assert r_sin_key.status_code == 200
+    assert r_sin_key.json()["default_provider"] == "demo"
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-server-test-key")
+    r_con_key = client.get("/api/meta")
+    assert r_con_key.status_code == 200
+    assert r_con_key.json()["default_provider"] == "groq"
+
+
+def test_fallback_automatico_a_demo_en_cuota_servidor_vs_byok(monkeypatch):
+    class Quota429Client:
+        def generar_texto(self, prompt):
+            raise ValueError("Límite de cuota alcanzado (Error 429: Rate Limit)")
+
+        def generar_con_herramienta(self, prompt, herramienta_schema):
+            raise ValueError("Límite de cuota alcanzado (Error 429: Rate Limit)")
+
+    monkeypatch.setenv("DEFAULT_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-server-test-key")
+    monkeypatch.setattr("api.main.crear_cliente_texto", lambda **kwargs: Quota429Client())
+
+    sid = client.post("/api/sessions").json()["session_id"]
+
+    # Clave del servidor -> cae automáticamente a DemoAIClient con aviso
+    r_server = client.post(f"/api/sessions/{sid}/action", json={"action": "recojo la comida"})
+    assert r_server.status_code == 200
+    data_server = r_server.json()
+    assert data_server["provider"] == "demo"
+    assert data_server["aviso"]
+    assert "Demo" in data_server["aviso"]
+    assert "comida" in data_server["estado"]["objetos_heroe"]
+
+    # Clave BYOK del usuario -> devuelve 429 real sin enmascarar
+    r_byok = client.post(
+        f"/api/sessions/{sid}/action",
+        json={"action": "miro alrededor"},
+        headers={"X-LLM-Provider": "groq", "X-LLM-Api-Key": "gsk-user-byok"},
+    )
+    assert r_byok.status_code == 429

@@ -35,6 +35,7 @@ class SessionStateResponse(BaseModel):
     pending_roll: Optional[PendingRoll] = None
     last_roll: Optional[LastRoll] = None
     accion_rechazada: Optional[RejectedAction] = None
+    aviso: Optional[str] = None
     epilogo: Optional[str] = None
     estado: dict[str, Any]
     mensaje: dict[str, Any]

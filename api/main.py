@@ -77,9 +77,76 @@ app.add_middleware(
 store = SessionStore(ttl_seconds=1800, max_sessions=100)
 
 
+class FallbackDemoClient:
+    """
+    Envuelve un cliente cloud configurado en el servidor (clave propia del deploy)
+    para degradar automáticamente a DemoAIClient si se agota la cuota (429) o falla
+    la red externa, evitando errores visibles para visitantes del portfolio.
+    """
+
+    def __init__(self, primary_client, provider_name: str):
+        self.primary_client = primary_client
+        self.provider_name = provider_name
+        self.fell_back = False
+        self.aviso: Optional[str] = None
+        self._demo = None
+
+    def _get_demo(self):
+        if self._demo is None:
+            from modelo.ai.DemoAIClient import DemoAIClient
+            self._demo = DemoAIClient()
+        return self._demo
+
+    @staticmethod
+    def _es_error_cuota_o_red(exc: Exception) -> bool:
+        if isinstance(exc, requests.RequestException):
+            return True
+        if isinstance(exc, ValueError):
+            low = str(exc).lower()
+            return any(tok in low for tok in ("429", "quota", "rate"))
+        return False
+
+    def _activar_fallback(self):
+        self.fell_back = True
+        self.aviso = (
+            f"Cuota gratuita de {self.provider_name} temporalmente agotada; "
+            "turno resuelto automáticamente en Modo Demo."
+        )
+        return self._get_demo()
+
+    def generar_texto(self, prompt: str) -> str:
+        if self.fell_back:
+            return self._get_demo().generar_texto(prompt)
+        try:
+            return self.primary_client.generar_texto(prompt)
+        except Exception as exc:
+            if self._es_error_cuota_o_red(exc):
+                return self._activar_fallback().generar_texto(prompt)
+            raise
+
+    def generar_con_herramienta(self, prompt: str, herramienta_schema: dict) -> dict:
+        if self.fell_back:
+            return self._get_demo().generar_con_herramienta(prompt, herramienta_schema)
+        try:
+            return self.primary_client.generar_con_herramienta(prompt, herramienta_schema)
+        except Exception as exc:
+            if self._es_error_cuota_o_red(exc):
+                return self._activar_fallback().generar_con_herramienta(prompt, herramienta_schema)
+            raise
+
+
 def _default_provider() -> str:
     prov = os.environ.get("DEFAULT_LLM_PROVIDER", "demo").strip().lower()
-    return prov if prov in WEB_PROVIDERS else "demo"
+    if prov == "chatgpt":
+        prov = "openai"
+    if prov not in WEB_PROVIDERS:
+        return "demo"
+    info = WEB_PROVIDERS[prov]
+    if info["requires_api_key"]:
+        env_var = info["env_var"]
+        if not (env_var and os.environ.get(env_var, "").strip()):
+            return "demo"
+    return prov
 
 
 def resolver_cliente_request(
@@ -127,11 +194,15 @@ def resolver_cliente_request(
             ),
         )
 
-    return prov, crear_cliente_texto(
+    cliente = crear_cliente_texto(
         proveedor=prov,
         api_key=resolved_key,
         modelo=resolved_model,
     )
+    if not byok_key:
+        provider_label = info["label"].split(" ")[0]
+        return prov, FallbackDemoClient(cliente, provider_label)
+    return prov, cliente
 
 
 def _map_llm_error(exc: Exception) -> HTTPException:
@@ -154,6 +225,7 @@ def _serialize_session(
     record: SessionRecord,
     provider_used: Optional[str] = None,
     accion_rechazada: Optional[RejectedAction] = None,
+    aviso: Optional[str] = None,
 ) -> SessionStateResponse:
     estado_dict = record.campania.get_estado_()
     ubicacion = estado_dict.get("ubicacion")
@@ -180,6 +252,7 @@ def _serialize_session(
         pending_roll=record.pending_roll,
         last_roll=record.last_roll,
         accion_rechazada=accion_rechazada,
+        aviso=aviso,
         epilogo=record.epilogo,
         estado=estado_payload,
         mensaje=mensaje_payload,
@@ -298,10 +371,12 @@ def post_action(
                     arbitraje.get("analisis_inventario_y_entorno")
                     or "El Dungeon Master rechaza esta acción por considerarla imposible o fuera de contexto."
                 )
+                fell_back = getattr(cliente, "fell_back", False)
                 return _serialize_session(
                     record,
-                    provider_used=prov,
+                    provider_used="demo" if fell_back else prov,
                     accion_rechazada=RejectedAction(motivo=motivo),
+                    aviso=getattr(cliente, "aviso", None) if fell_back else None,
                 )
 
             if arbitraje.get("requiere_tirada", False):
@@ -311,7 +386,12 @@ def post_action(
                     dificultad=int(arbitraje.get("dificultad", 10)),
                     razonamiento=arbitraje.get("analisis_inventario_y_entorno", ""),
                 )
-                return _serialize_session(record, provider_used=prov)
+                fell_back = getattr(cliente, "fell_back", False)
+                return _serialize_session(
+                    record,
+                    provider_used="demo" if fell_back else prov,
+                    aviso=getattr(cliente, "aviso", None) if fell_back else None,
+                )
 
             record.campania.no_requiere_tirada()
             turno = record.campania.resolver_turno_post_tirada(cliente=cliente)
@@ -319,7 +399,12 @@ def post_action(
             record.last_roll = None
             final = turno.get("final", "sin_final")
             record.status = "ended" if (final and final != "sin_final") else "playing"
-            return _serialize_session(record, provider_used=prov)
+            fell_back = getattr(cliente, "fell_back", False)
+            return _serialize_session(
+                record,
+                provider_used="demo" if fell_back else prov,
+                aviso=getattr(cliente, "aviso", None) if fell_back else None,
+            )
         except Exception as exc:
             raise _map_llm_error(exc)
 
@@ -358,7 +443,12 @@ def post_roll(
             record.pending_roll = None
             final = turno.get("final", "sin_final")
             record.status = "ended" if (final and final != "sin_final") else "playing"
-            return _serialize_session(record, provider_used=prov)
+            fell_back = getattr(cliente, "fell_back", False)
+            return _serialize_session(
+                record,
+                provider_used="demo" if fell_back else prov,
+                aviso=getattr(cliente, "aviso", None) if fell_back else None,
+            )
         except Exception as exc:
             raise _map_llm_error(exc)
 
@@ -388,7 +478,12 @@ def post_ending(
             record.campania.narracion_final(cliente=cliente)
             record.epilogo = record.campania.get_mensaje().get_narracion()
             record.status = "ended"
-            return _serialize_session(record, provider_used=prov)
+            fell_back = getattr(cliente, "fell_back", False)
+            return _serialize_session(
+                record,
+                provider_used="demo" if fell_back else prov,
+                aviso=getattr(cliente, "aviso", None) if fell_back else None,
+            )
         except Exception as exc:
             raise _map_llm_error(exc)
 
