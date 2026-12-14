@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Baisa54/DM_ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Baisa54/DM_ai/actions/workflows/ci.yml)
 [![Paper PDF](https://img.shields.io/badge/Paper-CACIC%202026%20(PDF)-red.svg?logo=adobeacrobatreader&logoColor=white)](docs/paper/DM_AI_paper_CACIC.pdf)
+[![Presentación PDF](https://img.shields.io/badge/Slides-CACIC%202026%20(PDF)-blue.svg?logo=adobeacrobatreader&logoColor=white)](docs/presentacion/DM_AI_presentacion_CACIC.pdf)
 [![Release](https://img.shields.io/badge/Release-Cacic%202026-gold.svg)](https://github.com/Baisa54/DM_ai/releases/tag/v1.0.0-desktop)
 [![Web Demo](https://img.shields.io/badge/Web%20Frontend-DM__ai--Web-1f6feb.svg)](https://baisa54.github.io/DM_ai-Web/)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
@@ -100,3 +101,4 @@ También dispone de lanzadores automáticos: `Jugar_Windows.bat`, `Jugar_Linux.s
 ```
 
 * **Artículo completo:** [`docs/paper/DM_AI_paper_CACIC.pdf`](docs/paper/DM_AI_paper_CACIC.pdf)
+* **Presentación de exposición (CACIC 2026):** [`docs/presentacion/DM_AI_presentacion_CACIC.pdf`](docs/presentacion/DM_AI_presentacion_CACIC.pdf)
