@@ -1,0 +1,16 @@
+.git/
+.github/
+Vista/
+docs/
+tests/
+.secrets.json
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+*.py[cod]
+modelo/game/assets/
+*.bat
+*.sh
+*.command
+README.md

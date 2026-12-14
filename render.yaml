@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: dm-ai-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DEFAULT_LLM_PROVIDER
+        value: demo
+      - key: ALLOWED_ORIGINS
+        value: "https://baisa54.github.io"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
